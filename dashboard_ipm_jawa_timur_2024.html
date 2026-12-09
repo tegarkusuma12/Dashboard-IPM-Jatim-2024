@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard IPM Jawa Timur 2024: Analisis Klaster Kabupaten dan Kota</title>
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js 4 & DataLabels Plugin -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <!-- SheetJS (xlsx) untuk membaca file Excel secara langsung -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-[#F8FAFC] text-[#0F172A] font-sans antialiased selection:bg-[#DBEAFE] selection:text-[#1E3A8A]">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-5 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none" role="status" aria-live="polite"></div>
+
+  <!-- Modal Profil Wilayah (Detail Perbandingan vs Rata-rata Jatim) -->
+  <div id="region-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="bg-white border border-[#E2E8F0] rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+      <div id="modal-header" class="bg-[#1E3A8A] px-6 py-4 flex items-start justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="modal-rank" class="text-xs font-bold px-2 py-0.5 rounded-md bg-[#172E6E] text-white tabular-nums">-</span>
+            <span id="modal-cluster-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-white text-[#1E3A8A]">-</span>
+          </div>
+          <h3 id="modal-title" class="font-display text-xl font-extrabold text-white mt-2">-</h3>
+        </div>
+        <button id="modal-close" type="button" class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-white/90 hover:text-white rounded-lg hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white transition cursor-pointer" aria-label="Tutup detail">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="modal-body" class="p-6 space-y-4">
+        <!-- Diisi dinamis oleh JS -->
+      </div>
+      <div class="px-6 py-3.5 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between gap-3 text-xs text-[#475569]">
+        <span>Perbandingan terhadap rata-rata Provinsi Jawa Timur</span>
+        <button id="modal-close-btn" type="button" class="min-h-[44px] px-4 py-2 font-semibold text-white bg-[#1E3A8A] hover:bg-[#172E6E] rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] transition cursor-pointer shrink-0">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+
+    <!-- BANNER STATUS IMPORT EXCEL (Hanya tampil saat memuat / fallback jika file:// diblokir CORS) -->
+    <section id="data-status-banner" class="hidden rounded-xl border p-4 sm:p-5" role="status" aria-live="polite">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <p id="data-status-title" class="font-display text-sm font-bold"></p>
+          <p id="data-status-desc" class="text-xs leading-relaxed"></p>
+        </div>
+        <div id="data-status-actions" class="hidden flex-wrap items-center gap-2 shrink-0">
+          <button id="banner-choose-excel" type="button" class="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] transition cursor-pointer">
+            Pilih File Excel (.xlsx)
+          </button>
+          <button id="banner-reload-excel" type="button" class="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-[#C2410C] bg-white hover:bg-[#FFF7ED] text-[#9A3412] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9A3412] transition cursor-pointer">
+            Coba Muat Ulang Path
+          </button>
+        </div>
+      </div>
+      <input id="excel-file-input" type="file" accept=".xlsx,.xls" class="hidden" />
+    </section>
+
+    <!-- 1. HEADER & ACTION TITLE -->
+    <header class="bg-white border border-[#E2E8F0] rounded-xl p-5 sm:p-6 space-y-5">
+      <div class="space-y-2 max-w-4xl">
+        <p class="text-xs font-semibold text-[#475569]">
+          Provinsi Jawa Timur &bull; <span id="header-region-count">-</span> Kabupaten dan Kota
+        </p>
+        <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1E3A8A]">
+          Indeks Pembangunan Manusia Jawa Timur 2024
+        </h1>
+        <p id="action-title" class="text-sm sm:text-[15px] text-[#475569] leading-relaxed">
+          Memuat data dari file Excel...
+        </p>
+      </div>
+
+      <!-- Baris Kontrol Terpadu: Filter Klaster di Kiri, Pencarian & Aksi di Kanan -->
+      <div class="pt-4 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Filter Klaster -->
+        <div id="cluster-pills" class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter Klaster">
+          <!-- Diisi dinamis oleh JS -->
+        </div>
+
+        <!-- Kontrol Pencarian & Utilitas -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+          <!-- Pencarian Wilayah -->
+          <div class="relative flex-1 sm:flex-initial">
+            <label for="search-input" class="sr-only">Cari Kabupaten/Kota</label>
+            <svg class="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z" />
+            </svg>
+            <input id="search-input" type="text" placeholder="Cari Kabupaten/Kota..." class="w-full sm:w-64 min-h-[44px] pl-9 pr-11 py-2 text-xs sm:text-sm bg-[#F8FAFC] border border-[#64748B] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1E3A8A] focus:border-[#1E3A8A] transition" />
+            <button id="clear-search" type="button" class="hidden absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#475569] hover:text-[#0F172A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A8A] rounded-lg cursor-pointer" aria-label="Hapus pencarian">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Tombol Reset & Export CSV -->
+          <div class="flex items-center gap-2">
+            <button id="btn-reset" type="button" disabled class="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#64748B] bg-white text-[#475569] hover:bg-slate-50 hover:text-[#0F172A] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] transition cursor-pointer">
+              Reset
+            </button>
+            <button id="btn-export-csv" type="button" class="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1E3A8A] hover:bg-[#172E6E] text-white disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] transition cursor-pointer">
+              Export CSV
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. BARIS 5 SCORECARD KPI -->
+    <section aria-label="Ringkasan Indikator Utama" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <!-- Kartu 1: Rata-rata Skor IPM -->
+      <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 flex flex-col justify-between">
+        <p class="text-xs font-semibold text-[#475569]">Rata-rata Skor IPM</p>
+        <div class="mt-2">
+          <span id="kpi-ipm" class="font-display text-2xl sm:text-[28px] font-extrabold text-[#1E3A8A] tabular-nums">-</span>
+        </div>
+        <p id="kpi-ipm-sub" class="mt-1.5 text-xs text-[#475569] tabular-nums">Menunggu data Excel</p>
+      </div>
+
+      <!-- Kartu 2: Indeks Kesehatan -->
+      <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 flex flex-col justify-between">
+        <p class="text-xs font-semibold text-[#475569]">Indeks Kesehatan</p>
+        <div class="mt-2">
+          <span id="kpi-kesehatan" class="font-display text-2xl sm:text-[28px] font-extrabold text-[#0F172A] tabular-nums">-</span>
+        </div>
+        <p id="kpi-kesehatan-sub" class="mt-1.5 text-xs text-[#475569]">-</p>
+      </div>
+
+      <!-- Kartu 3: Indeks Ekonomi -->
+      <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 flex flex-col justify-between">
+        <p class="text-xs font-semibold text-[#475569]">Indeks Ekonomi</p>
+        <div class="mt-2">
+          <span id="kpi-ekonomi" class="font-display text-2xl sm:text-[28px] font-extrabold text-[#0F172A] tabular-nums">-</span>
+        </div>
+        <p id="kpi-ekonomi-sub" class="mt-1.5 text-xs text-[#475569]">-</p>
+      </div>
+
+      <!-- Kartu 4: Indeks Pendidikan -->
+      <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 flex flex-col justify-between">
+        <p class="text-xs font-semibold text-[#475569]">Indeks Pendidikan</p>
+        <div class="mt-2">
+          <span id="kpi-pendidikan" class="font-display text-2xl sm:text-[28px] font-extrabold text-[#C2410C] tabular-nums">-</span>
+        </div>
+        <p id="kpi-pendidikan-sub" class="mt-1.5 text-xs text-[#475569]">-</p>
+      </div>
+
+      <!-- Kartu 5: Wilayah Prioritas (K1) -->
+      <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 flex flex-col justify-between">
+        <p id="kpi-k1-title" class="text-xs font-semibold text-[#475569]">Wilayah Prioritas (K1)</p>
+        <div class="mt-2 flex items-baseline gap-1.5 flex-wrap">
+          <span id="kpi-k1-val" class="font-display text-2xl sm:text-[28px] font-extrabold text-[#C2410C] tabular-nums">-</span>
+          <span id="kpi-k1-unit" class="text-sm font-semibold text-[#475569]"></span>
+        </div>
+        <p id="kpi-k1-sub" class="mt-1.5 text-xs text-[#475569] tabular-nums">-</p>
+      </div>
+    </section>
+
+    <!-- 3. BARIS VISUALISASI 1 (5fr & 7fr) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Kiri (5 cols): Distribusi Wilayah per Klaster -->
+      <div class="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-5 sm:p-6 flex flex-col">
+        <div class="mb-4">
+          <h2 class="font-display text-base font-bold text-[#0F172A]">Distribusi Wilayah per Klaster</h2>
+          <p id="chart-dist-subtitle" class="text-xs text-[#475569] mt-1">
+            Menunggu data klaster dari Excel...
+          </p>
+        </div>
+        <div class="relative flex-1 min-h-[240px] w-full">
+          <canvas id="clusterDistChart" aria-label="Grafik batang jumlah wilayah per klaster"></canvas>
+        </div>
+      </div>
+
+      <!-- Kanan (7 cols): Perbandingan Indeks Komponen per Klaster -->
+      <div class="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-5 sm:p-6 flex flex-col">
+        <div class="mb-4">
+          <h2 class="font-display text-base font-bold text-[#0F172A]">Perbandingan Indeks Komponen per Klaster</h2>
+          <p id="chart-profile-subtitle" class="text-xs text-[#475569] mt-1">
+            Menunggu data komponen dari Excel...
+          </p>
+        </div>
+        <div class="relative flex-1 min-h-[250px] w-full">
+          <canvas id="clusterProfileChart" aria-label="Grafik perbandingan indeks kesehatan, ekonomi, dan pendidikan per klaster"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. BARIS VISUALISASI 2 (5 Terendah & 5 Tertinggi) -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Kiri: 5 Wilayah Terendah (Prioritas Intervensi) -->
+      <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 sm:p-6 flex flex-col">
+        <div class="mb-4">
+          <h2 id="bottom-chart-title" class="font-display text-base font-bold text-[#0F172A]">5 Wilayah Terendah (Prioritas Intervensi)</h2>
+          <p class="text-xs text-[#475569] mt-0.5">Diurutkan dari Skor IPM Gabungan terendah. Pilih baris untuk profil detail.</p>
+        </div>
+        <div id="bottom-10-list" class="space-y-2 flex-1">
+          <!-- Dirender dinamis oleh JS -->
+        </div>
+      </div>
+
+      <!-- Kanan: 5 Wilayah Tertinggi (Benchmark Provinsi) -->
+      <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 sm:p-6 flex flex-col">
+        <div class="mb-4">
+          <h2 id="top-chart-title" class="font-display text-base font-bold text-[#0F172A]">5 Wilayah Tertinggi (Benchmark Provinsi)</h2>
+          <p class="text-xs text-[#475569] mt-0.5">Diurutkan dari Skor IPM Gabungan tertinggi. Pilih baris untuk profil detail.</p>
+        </div>
+        <div id="top-10-list" class="space-y-2 flex-1">
+          <!-- Dirender dinamis oleh JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. RINGKASAN TEMUAN & REKOMENDASI -->
+    <section aria-label="Ringkasan Temuan" class="bg-white border border-[#E2E8F0] rounded-xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E2E8F0]">
+      <article class="p-5 space-y-1.5">
+        <h2 class="font-display text-sm font-bold text-[#0F172A]">Kesenjangan Antarwilayah</h2>
+        <p id="story-awal" class="text-xs sm:text-[13px] text-[#475569] leading-relaxed">
+          Menunggu data dari file Excel...
+        </p>
+      </article>
+
+      <article class="p-5 space-y-1.5">
+        <h2 class="font-display text-sm font-bold text-[#0F172A]">Faktor Pendorong Ketertinggalan</h2>
+        <p id="story-tengah" class="text-xs sm:text-[13px] text-[#475569] leading-relaxed">
+          Menunggu data dari file Excel...
+        </p>
+      </article>
+
+      <article class="p-5 space-y-1.5">
+        <h2 class="font-display text-sm font-bold text-[#0F172A]">Fokus Intervensi Prioritas</h2>
+        <p id="story-akhir" class="text-xs sm:text-[13px] text-[#475569] leading-relaxed">
+          Menunggu data dari file Excel...
+        </p>
+      </article>
+    </section>
+
+    <!-- 6. TABEL DATA LENGKAP & HEATMAP -->
+    <section class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+      <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-base font-bold text-[#0F172A]">
+            Tabel Peringkat &amp; Heatmap Indeks Pembangunan Manusia (<span id="table-count">-</span> Wilayah)
+          </h2>
+          <p class="text-xs text-[#475569] mt-0.5">
+            Pilih header kolom untuk mengurutkan. Pilih baris mana pun untuk melihat perbandingan terhadap rata-rata Jawa Timur.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- Legenda Mini Heatmap -->
+          <div class="flex items-center gap-1.5 text-[11px] text-[#475569] bg-[#F8FAFC] px-3 py-2 rounded-lg border border-[#E2E8F0]">
+            <span class="font-semibold text-[#0F172A] mr-1">Heatmap:</span>
+            <span class="inline-block w-3 h-3 rounded-sm bg-[#FED7AA] border border-orange-300"></span>
+            <span>Rendah</span>
+            <span class="inline-block w-3 h-3 rounded-sm bg-white border border-slate-300 ml-1"></span>
+            <span>Menengah</span>
+            <span class="inline-block w-3 h-3 rounded-sm bg-[#DBEAFE] border border-blue-300 ml-1"></span>
+            <span>Tinggi</span>
+          </div>
+
+          <!-- Toggle 10 / Semua Baris -->
+          <div class="inline-flex rounded-lg border border-[#64748B] bg-[#F8FAFC] p-0.5 text-xs font-semibold">
+            <button id="btn-show-10" type="button" class="min-h-[44px] px-3.5 py-2 rounded-md transition cursor-pointer">10 Baris</button>
+            <button id="btn-show-all" type="button" class="min-h-[44px] px-3.5 py-2 rounded-md transition cursor-pointer">Semua <span id="btn-show-all-count">-</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead class="bg-[#1E3A8A] text-white text-xs">
+            <tr>
+              <th class="py-3 px-4 font-semibold w-20 text-center">Peringkat</th>
+              <th class="p-1 font-semibold" data-sort-col="wilayah">
+                <button type="button" data-sort="wilayah" class="w-full min-h-[44px] px-3 py-2 text-left font-semibold hover:bg-[#172E6E] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white transition cursor-pointer">
+                  Kabupaten/Kota <span class="sort-icon ml-1 opacity-75">↕</span>
+                </button>
+              </th>
+              <th class="p-1 font-semibold" data-sort-col="clusterOrder">
+                <button type="button" data-sort="clusterOrder" class="w-full min-h-[44px] px-3 py-2 text-left font-semibold hover:bg-[#172E6E] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white transition cursor-pointer">
+                  Klaster <span class="sort-icon ml-1 opacity-75">↕</span>
+                </button>
+              </th>
+              <th class="p-1 font-semibold" data-sort-col="ipm">
+                <button type="button" data-sort="ipm" class="w-full min-h-[44px] px-3 py-2 text-right font-semibold hover:bg-[#172E6E] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white transition cursor-pointer">
+                  Skor IPM Gabungan <span class="sort-icon ml-1">↓</span>
+                </button>
+              </th>
+              <th class="p-1 font-semibold" data-sort-col="kesehatan">
+                <button type="button" data-sort="kesehatan" class="w-full min-h-[44px] px-3 py-2 text-right font-semibold hover:bg-[#172E6E] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white transition cursor-pointer">
+                  Kesehatan <span class="sort-icon ml-1 opacity-75">↕</span>
+                </button>
+              </th>
+              <th class="p-1 font-semibold" data-sort-col="ekonomi">
+                <button type="button" data-sort="ekonomi" class="w-full min-h-[44px] px-3 py-2 text-right font-semibold hover:bg-[#172E6E] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white transition cursor-pointer">
+                  Ekonomi <span class="sort-icon ml-1 opacity-75">↕</span>
+                </button>
+              </th>
+              <th class="p-1 font-semibold" data-sort-col="pendidikan">
+                <button type="button" data-sort="pendidikan" class="w-full min-h-[44px] px-3 py-2 text-right font-semibold hover:bg-[#172E6E] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white transition cursor-pointer">
+                  Pendidikan <span class="sort-icon ml-1 opacity-75">↕</span>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="table-body" class="divide-y divide-slate-100">
+            <!-- Dirender dinamis oleh JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. FOOTER SUMBER DATA -->
+    <footer class="px-1 pt-1 pb-4 text-xs text-[#475569]">
+      Sumber Data: Badan Pusat Statistik (BPS) Provinsi Jawa Timur 2024
+    </footer>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. KONFIGURASI PATH & IMPORT DATA EXCEL DINAMIS (TANPA HARDCODE)
+    // =========================================================================
+    const EXCEL_FILE_PATH = './Data-IPM-Jatim-2024-Baru.xlsx';
+    const SHEETJS_FALLBACK_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+
+    let DATA = [];
+    let PROV_AVG = { ipm: 0, kesehatan: 0, ekonomi: 0, pendidikan: 0 };
+    let BOUNDS = {
+      ipm: { min: 0, max: 1 },
+      kesehatan: { min: 0, max: 1 },
+      ekonomi: { min: 0, max: 1 },
+      pendidikan: { min: 0, max: 1 }
+    };
+
+    const SECTOR_META = [
+      { key: 'kesehatan', label: 'Kesehatan' },
+      { key: 'ekonomi', label: 'Ekonomi' },
+      { key: 'pendidikan', label: 'Pendidikan' }
+    ];
+
+    function setDataStatus(type, title, desc, showActions = false) {
+      const banner = document.getElementById('data-status-banner');
+      const titleEl = document.getElementById('data-status-title');
+      const descEl = document.getElementById('data-status-desc');
+      const actionsEl = document.getElementById('data-status-actions');
+      if (!banner || !titleEl || !descEl || !actionsEl) return;
+
+      if (type === 'hidden') {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      banner.classList.remove('hidden');
+      if (type === 'loading') {
+        banner.className = 'rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A] p-4 sm:p-5';
+      } else {
+        banner.className = 'rounded-xl border border-[#FED7AA] bg-[#FFF7ED] text-[#9A3412] p-4 sm:p-5';
+      }
+
+      titleEl.textContent = title;
+      descEl.innerHTML = desc;
+
+      if (showActions) {
+        actionsEl.classList.remove('hidden');
+        actionsEl.classList.add('flex');
+      } else {
+        actionsEl.classList.add('hidden');
+        actionsEl.classList.remove('flex');
+      }
+    }
+
+    function ensureSheetJS() {
+      if (typeof XLSX !== 'undefined') return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = SHEETJS_FALLBACK_URL;
+        script.onload = () => (typeof XLSX !== 'undefined' ? resolve() : reject(new Error('Library XLSX gagal diinisialisasi.')));
+        script.onerror = () => reject(new Error('Gagal mengunduh library SheetJS (XLSX) dari CDN.'));
+        document.head.appendChild(script);
+      });
+    }
+
+    function toNumber(val) {
+      if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+      if (val === null || val === undefined) return NaN;
+      const cleaned = String(val).trim().replace(',', '.');
+      if (!cleaned) return NaN;
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : NaN;
+    }
+
+    function formatWilayahFromCity(cityRaw) {
+      const trimmed = String(cityRaw || '').trim().replace(/\s+/g, ' ');
+      if (!trimmed) return '';
+      const toTitleCase = (s) => s.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase());
+      if (/^KOTA\s+/i.test(trimmed)) return toTitleCase(trimmed);
+      if (/^KAB\.?\s+/i.test(trimmed)) {
+        return 'Kab. ' + toTitleCase(trimmed.replace(/^KAB\.?\s+/i, ''));
+      }
+      return 'Kab. ' + toTitleCase(trimmed);
+    }
+
+    function getColumnValue(normalizedRow, candidates) {
+      for (const key of candidates) {
+        const val = normalizedRow[key];
+        if (val !== undefined && val !== null && String(val).trim() !== '') {
+          return val;
+        }
+      }
+      return null;
+    }
+
+    function parseWorkbookToRawData(arrayBuffer) {
+      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+      if (!firstSheetName) {
+        throw new Error('Workbook Excel tidak memiliki sheet.');
+      }
+
+      const sheet = workbook.Sheets[firstSheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: null });
+      const defaultKategori = { 1: 'Prioritas', 2: 'Tinggi', 3: 'Menengah' };
+
+      const parsed = [];
+      for (const row of rows) {
+        const norm = {};
+        Object.keys(row).forEach((k) => {
+          norm[String(k).trim().toLowerCase()] = row[k];
+        });
+
+        const wilayahRaw = getColumnValue(norm, ['kabupaten/kota', 'kabupaten_kota', 'wilayah']);
+        const cityRaw = getColumnValue(norm, ['city', 'kota/kabupaten', 'nama']);
+        const wilayah = wilayahRaw ? String(wilayahRaw).trim() : formatWilayahFromCity(cityRaw);
+
+        const ekonomi = toNumber(getColumnValue(norm, ['ekonomi']));
+        const kesehatan = toNumber(getColumnValue(norm, ['kesehatan']));
+        const pendidikan = toNumber(getColumnValue(norm, ['pendidikan']));
+        const clusterNum = toNumber(getColumnValue(norm, ['cluster', 'klaster']));
+
+        // Lewati baris kosong di akhir sheet
+        if (!wilayah || !Number.isFinite(ekonomi) || !Number.isFinite(kesehatan) || !Number.isFinite(pendidikan) || !Number.isFinite(clusterNum)) {
+          continue;
+        }
+
+        const cluster = Math.round(clusterNum);
+        const ipmRaw = toNumber(getColumnValue(norm, ['skor ipm gabungan', 'ipm', 'skor ipm']));
+        const ipm = Number.isFinite(ipmRaw) && ipmRaw > 0
+          ? ipmRaw
+          : Math.cbrt(ekonomi * kesehatan * pendidikan);
+
+        const kategoriRaw = getColumnValue(norm, ['label klaster', 'kategori', 'label']);
+        const kategori = kategoriRaw ? String(kategoriRaw).trim() : (defaultKategori[cluster] || `Klaster ${cluster}`);
+        const labelKlaster = `Klaster ${cluster} - ${kategori}`;
+
+        parsed.push({
+          wilayah,
+          ekonomi,
+          kesehatan,
+          pendidikan,
+          cluster,
+          labelKlaster,
+          kategori,
+          ipm
+        });
+      }
+
+      if (parsed.length === 0) {
+        throw new Error('Tidak ada baris data valid yang ditemukan di sheet Excel.');
+      }
+
+      return parsed;
+    }
+
+    function applyLoadedData(rawRows) {
+      const globalRanked = [...rawRows].sort((a, b) => (b.ipm - a.ipm) || a.wilayah.localeCompare(b.wilayah, 'id'));
+      const rankMap = new Map();
+      globalRanked.forEach((d, idx) => rankMap.set(d.wilayah, idx + 1));
+
+      DATA = rawRows.map((d) => ({
+        ...d,
+        rank: rankMap.get(d.wilayah),
+        clusterOrder: d.cluster === 2 ? 3 : (d.cluster === 3 ? 2 : (d.cluster === 1 ? 1 : d.cluster))
+      }));
+
+      const n = DATA.length;
+      PROV_AVG = {
+        ipm: n ? DATA.reduce((s, d) => s + d.ipm, 0) / n : 0,
+        kesehatan: n ? DATA.reduce((s, d) => s + d.kesehatan, 0) / n : 0,
+        ekonomi: n ? DATA.reduce((s, d) => s + d.ekonomi, 0) / n : 0,
+        pendidikan: n ? DATA.reduce((s, d) => s + d.pendidikan, 0) / n : 0
+      };
+
+      ['ipm', 'kesehatan', 'ekonomi', 'pendidikan'].forEach((k) => {
+        const vals = DATA.map((d) => d[k]);
+        BOUNDS[k] = vals.length
+          ? { min: Math.min(...vals), max: Math.max(...vals) }
+          : { min: 0, max: 1 };
+      });
+
+      if (state.selectedCluster !== 'all' && !DATA.some((d) => d.cluster === state.selectedCluster)) {
+        state.selectedCluster = 'all';
+      }
+
+      updateStaticCounters();
+      setDataStatus('hidden', '', '');
+      renderAll();
+    }
+
+    function clearDashboardOnError() {
+      DATA = [];
+      PROV_AVG = { ipm: 0, kesehatan: 0, ekonomi: 0, pendidikan: 0 };
+      updateStaticCounters();
+      renderAll();
+    }
+
+    async function loadExcelFromPath() {
+      setDataStatus(
+        'loading',
+        'Memuat data dari Excel...',
+        `Membaca file <code>${escapeHtml(EXCEL_FILE_PATH)}</code> secara langsung.`
+      );
+
+      try {
+        await ensureSheetJS();
+        const response = await fetch(EXCEL_FILE_PATH, { cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} ${response.statusText || ''}`.trim());
+        }
+        const buffer = await response.arrayBuffer();
+        const rawRows = parseWorkbookToRawData(buffer);
+        applyLoadedData(rawRows);
+      } catch (err) {
+        console.error('Gagal mengimpor Excel by path:', err);
+        clearDashboardOnError();
+
+        const isFileProtocol = window.location.protocol === 'file:';
+        const desc = isFileProtocol
+          ? `Browser memblokir pembacaan otomatis path <code>${escapeHtml(EXCEL_FILE_PATH)}</code> karena halaman dibuka langsung via <code>file://</code> (kebijakan keamanan CORS). Jalankan lewat server lokal (mis. <code>python -m http.server</code> atau Live Server) agar import path berjalan otomatis, atau pilih file <code>Data-IPM-Jatim-2024-Baru.xlsx</code> secara langsung di tombol sebelah kanan.`
+          : `Tidak dapat membaca <code>${escapeHtml(EXCEL_FILE_PATH)}</code> (${escapeHtml(err.message)}). Pastikan file Excel berada di folder yang sama dengan file HTML ini, atau pilih file Excel secara manual.`;
+
+        setDataStatus('error', 'Import Otomatis File Excel Belum Berhasil', desc, true);
+      }
+    }
+
+    async function loadExcelFromFile(file) {
+      if (!file) return;
+      setDataStatus(
+        'loading',
+        'Memproses file Excel...',
+        `Membaca <code>${escapeHtml(file.name)}</code>.`
+      );
+      try {
+        await ensureSheetJS();
+        const buffer = await file.arrayBuffer();
+        const rawRows = parseWorkbookToRawData(buffer);
+        applyLoadedData(rawRows);
+        showToast(`Berhasil mengimpor ${rawRows.length} wilayah dari ${file.name}.`);
+      } catch (err) {
+        console.error('Gagal membaca file Excel pilihan pengguna:', err);
+        setDataStatus(
+          'error',
+          'File Excel Gagal Diproses',
+          `File <code>${escapeHtml(file.name)}</code> gagal dibaca (${escapeHtml(err.message)}). Pastikan format kolom sesuai dengan <code>Data-IPM-Jatim-2024-Baru.xlsx</code>.`,
+          true
+        );
+      }
+    }
+
+    // =========================================================================
+    // 2. STATE APLIKASI & UTILITAS FORMATTER INDONESIA
+    // =========================================================================
+    const state = {
+      selectedCluster: 'all', // 'all' | 2 | 3 | 1
+      searchQuery: '',
+      sortBy: 'ipm',
+      sortDir: 'desc',
+      showAllRows: false
+    };
+
+    let lastFocusedElement = null;
+
+    const charts = {
+      clusterDist: null,
+      clusterProfile: null
+    };
+
+    const fmt2 = (v) => Number(v).toFixed(2).replace('.', ',');
+    const fmt3 = (v) => Number(v).toFixed(3).replace('.', ',');
+    const fmtPct = (v) => Number(v).toFixed(1).replace('.', ',') + '%';
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-semibold shadow-lg transition-all duration-300';
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-1');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function getFilteredData() {
+      return DATA.filter(d => {
+        const matchCluster = state.selectedCluster === 'all' || d.cluster === state.selectedCluster;
+        const matchSearch = !state.searchQuery || d.wilayah.toLowerCase().includes(state.searchQuery.toLowerCase());
+        return matchCluster && matchSearch;
+      });
+    }
+
+    function getClusterBadgeHTML(cluster, label) {
+      if (cluster === 1) {
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-[#FFF7ED] text-[#C2410C] border border-[#FED7AA]">${escapeHtml(label)}</span>`;
+      }
+      if (cluster === 2) {
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-[#EFF6FF] text-[#1E3A8A] border border-[#BFDBFE]">${escapeHtml(label)}</span>`;
+      }
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">${escapeHtml(label)}</span>`;
+    }
+
+    // Heatmap lembut ramah buta warna (Oranye lembut -> Netral -> Biru lembut)
+    function getHeatmapStyle(val, key) {
+      const { min, max } = BOUNDS[key];
+      const ratio = max === min ? 0.5 : (val - min) / (max - min);
+      if (ratio < 0.22) return 'background-color: #FED7AA; color: #9A3412; font-weight: 700;';
+      if (ratio < 0.42) return 'background-color: #FFEDD5; color: #9A3412;';
+      if (ratio < 0.65) return 'background-color: #FFFFFF; color: #0F172A;';
+      if (ratio < 0.82) return 'background-color: #EFF6FF; color: #1E3A8A;';
+      return 'background-color: #DBEAFE; color: #1E3A8A; font-weight: 700;';
+    }
+
+    function getClusterConfigs() {
+      const preferredOrder = [2, 3, 1];
+      const existingClusters = [...new Set(DATA.map(d => d.cluster))];
+      existingClusters.sort((a, b) => {
+        const ia = preferredOrder.indexOf(a);
+        const ib = preferredOrder.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a - b;
+      });
+
+      const styles = {
+        2: { color: '#1E3A8A', dim: 'rgba(30, 58, 138, 0.22)', textColor: '#1E3A8A', activePill: 'bg-[#1E3A8A] text-white border-[#1E3A8A]' },
+        3: { color: '#64748B', dim: 'rgba(100, 116, 139, 0.25)', textColor: '#475569', activePill: 'bg-[#475569] text-white border-[#475569]' },
+        1: { color: '#C2410C', dim: 'rgba(194, 65, 12, 0.22)', textColor: '#C2410C', activePill: 'bg-[#C2410C] text-white border-[#C2410C]' }
+      };
+
+      return existingClusters.map(cid => {
+        const subset = DATA.filter(d => d.cluster === cid);
+        const style = styles[cid] || { color: '#475569', dim: 'rgba(71, 85, 105, 0.22)', textColor: '#475569', activePill: 'bg-[#475569] text-white border-[#475569]' };
+        return {
+          id: cid,
+          label: subset[0].labelKlaster,
+          count: subset.length,
+          ...style
+        };
+      });
+    }
+
+    function updateStaticCounters() {
+      const countText = DATA.length ? String(DATA.length) : '-';
+      const headerCount = document.getElementById('header-region-count');
+      const showAllCount = document.getElementById('btn-show-all-count');
+      const exportBtn = document.getElementById('btn-export-csv');
+      if (headerCount) headerCount.textContent = countText;
+      if (showAllCount) showAllCount.textContent = countText;
+      if (exportBtn) exportBtn.disabled = DATA.length === 0;
+    }
+
+    // =========================================================================
+    // 3. RENDER KONTROL, ACTION TITLE & 5 SCORECARD KPI
+    // =========================================================================
+    function renderControls() {
+      const clusterConfigs = getClusterConfigs();
+
+      const clearBtn = document.getElementById('clear-search');
+      if (state.searchQuery) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+
+      const isFiltered = state.selectedCluster !== 'all' || state.searchQuery !== '';
+      document.getElementById('btn-reset').disabled = !isFiltered;
+
+      const pills = [
+        { id: 'all', label: 'Semua Klaster', active: 'bg-[#0F172A] text-white border-[#0F172A]' },
+        ...clusterConfigs.map(c => ({
+          id: c.id,
+          label: c.label,
+          active: c.activePill
+        }))
+      ];
+
+      const container = document.getElementById('cluster-pills');
+      container.innerHTML = pills.map(p => {
+        const isActive = state.selectedCluster === p.id;
+        return `<button type="button" data-cluster="${p.id}" aria-pressed="${isActive}" ${DATA.length === 0 ? 'disabled' : ''} class="min-h-[44px] px-4 py-2 rounded-lg text-xs font-semibold border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+          isActive ? p.active : 'bg-white text-[#475569] border-[#64748B] hover:bg-slate-50 hover:text-[#0F172A]'
+        }">${escapeHtml(p.label)}</button>`;
+      }).join('');
+    }
+
+    function renderActionTitle(filtered) {
+      const el = document.getElementById('action-title');
+      if (DATA.length === 0) {
+        el.textContent = 'Data Excel belum dimuat. Silakan muat ulang atau pilih file Data-IPM-Jatim-2024-Baru.xlsx.';
+        return;
+      }
+
+      if (filtered.length === 0) {
+        el.innerHTML = `Tidak ditemukan kabupaten/kota yang cocok dengan kata kunci <strong class="text-[#0F172A]">"${escapeHtml(state.searchQuery)}"</strong>. Klik tombol Reset untuk menampilkan seluruh ${DATA.length} wilayah.`;
+        return;
+      }
+
+      if (state.selectedCluster === 'all' && !state.searchQuery) {
+        const k1Count = DATA.filter(d => d.cluster === 1).length;
+        const k1Pct = (k1Count / DATA.length) * 100;
+        const sectorAvgs = SECTOR_META
+          .map(s => ({ ...s, avg: PROV_AVG[s.key] }))
+          .sort((a, b) => a.avg - b.avg);
+        const weakest = sectorAvgs[0];
+        const others = sectorAvgs.slice(1).reverse().map(s => `${s.label} (${fmt2(s.avg)})`).join(' dan ');
+        el.innerHTML = `<strong class="text-[#C2410C]">${k1Count} wilayah di Klaster 1 (${fmtPct(k1Pct)})</strong> masuk kelompok prioritas, dengan <strong class="text-[#C2410C]">Indeks ${weakest.label} (${fmt2(weakest.avg)})</strong> terendah dibanding ${others}.`;
+        return;
+      }
+
+      const avgIpm = filtered.reduce((s, d) => s + d.ipm, 0) / filtered.length;
+      const avgPen = filtered.reduce((s, d) => s + d.pendidikan, 0) / filtered.length;
+      const avgKes = filtered.reduce((s, d) => s + d.kesehatan, 0) / filtered.length;
+      const avgEko = filtered.reduce((s, d) => s + d.ekonomi, 0) / filtered.length;
+
+      if (state.selectedCluster === 1) {
+        el.innerHTML = `Klaster 1 - Prioritas mencakup <strong class="text-[#C2410C]">${filtered.length} wilayah</strong> dengan rata-rata Skor IPM ${fmt3(avgIpm)} (Pendidikan ${fmt2(avgPen)}, Kesehatan ${fmt2(avgKes)}, Ekonomi ${fmt2(avgEko)}).`;
+      } else if (state.selectedCluster === 2) {
+        el.innerHTML = `Klaster 2 - Tinggi mencakup <strong class="text-[#1E3A8A]">${filtered.length} wilayah</strong> dengan rata-rata Skor IPM ${fmt3(avgIpm)} (Kesehatan ${fmt2(avgKes)}, Ekonomi ${fmt2(avgEko)}, Pendidikan ${fmt2(avgPen)}).`;
+      } else if (state.selectedCluster === 3) {
+        el.innerHTML = `Klaster 3 - Menengah mencakup <strong>${filtered.length} wilayah</strong> dengan rata-rata Skor IPM ${fmt3(avgIpm)}; penguatan Pendidikan (${fmt2(avgPen)}) menjadi faktor utama menuju Klaster 2.`;
+      } else {
+        el.innerHTML = `Pencarian menemukan <strong>${filtered.length} wilayah</strong> dengan rata-rata Skor IPM ${fmt3(avgIpm)} (Pendidikan ${fmt2(avgPen)}, Ekonomi ${fmt2(avgEko)}, Kesehatan ${fmt2(avgKes)}).`;
+      }
+    }
+
+    function renderKPIs(filtered) {
+      const elIpm = document.getElementById('kpi-ipm');
+      const elIpmSub = document.getElementById('kpi-ipm-sub');
+      const elKes = document.getElementById('kpi-kesehatan');
+      const elKesSub = document.getElementById('kpi-kesehatan-sub');
+      const elEko = document.getElementById('kpi-ekonomi');
+      const elEkoSub = document.getElementById('kpi-ekonomi-sub');
+      const elPen = document.getElementById('kpi-pendidikan');
+      const elPenSub = document.getElementById('kpi-pendidikan-sub');
+      const elK1Title = document.getElementById('kpi-k1-title');
+      const elK1Val = document.getElementById('kpi-k1-val');
+      const elK1Unit = document.getElementById('kpi-k1-unit');
+      const elK1Sub = document.getElementById('kpi-k1-sub');
+
+      if (filtered.length === 0) {
+        elIpm.textContent = '-';
+        elIpmSub.textContent = DATA.length === 0 ? 'Menunggu data Excel' : 'Tidak ada data';
+        elKes.textContent = '-';
+        elKesSub.textContent = '-';
+        elEko.textContent = '-';
+        elEkoSub.textContent = '-';
+        elPen.textContent = '-';
+        elPenSub.textContent = '-';
+        elK1Title.textContent = DATA.length === 0 ? 'Wilayah Prioritas (K1)' : 'Wilayah Ditampilkan';
+        elK1Val.textContent = DATA.length === 0 ? '-' : '0';
+        elK1Unit.textContent = DATA.length === 0 ? '' : 'Wilayah';
+        elK1Sub.textContent = DATA.length === 0 ? '-' : 'Sesuaikan filter';
+        return;
+      }
+
+      const avgIpm = filtered.reduce((s, d) => s + d.ipm, 0) / filtered.length;
+      const avgKes = filtered.reduce((s, d) => s + d.kesehatan, 0) / filtered.length;
+      const avgEko = filtered.reduce((s, d) => s + d.ekonomi, 0) / filtered.length;
+      const avgPen = filtered.reduce((s, d) => s + d.pendidikan, 0) / filtered.length;
+
+      const minIpm = Math.min(...filtered.map(d => d.ipm));
+      const maxIpm = Math.max(...filtered.map(d => d.ipm));
+      const minKes = Math.min(...filtered.map(d => d.kesehatan));
+      const maxKes = Math.max(...filtered.map(d => d.kesehatan));
+      const minEko = Math.min(...filtered.map(d => d.ekonomi));
+      const maxEko = Math.max(...filtered.map(d => d.ekonomi));
+      const minPen = Math.min(...filtered.map(d => d.pendidikan));
+      const maxPen = Math.max(...filtered.map(d => d.pendidikan));
+      const gap = maxIpm - minIpm;
+
+      elIpm.textContent = fmt3(avgIpm);
+      elIpmSub.textContent = filtered.length === 1
+        ? `Peringkat #${filtered[0].rank} dari ${DATA.length} wilayah`
+        : `Rentang ${fmt3(minIpm)} - ${fmt3(maxIpm)}`;
+
+      const sectorRanking = [
+        { key: 'kesehatan', avg: avgKes },
+        { key: 'ekonomi', avg: avgEko },
+        { key: 'pendidikan', avg: avgPen }
+      ].sort((a, b) => a.avg - b.avg);
+      const weakestKey = sectorRanking[0].key;
+      const strongestKey = sectorRanking[sectorRanking.length - 1].key;
+
+      elKes.textContent = fmt2(avgKes);
+      elKesSub.textContent = strongestKey === 'kesehatan'
+        ? `Sektor tertinggi (${fmt2(minKes)} - ${fmt2(maxKes)})`
+        : `Rentang ${fmt2(minKes)} - ${fmt2(maxKes)}`;
+
+      elEko.textContent = fmt2(avgEko);
+      elEkoSub.textContent = strongestKey === 'ekonomi'
+        ? `Sektor tertinggi (${fmt2(minEko)} - ${fmt2(maxEko)})`
+        : `Rentang ${fmt2(minEko)} - ${fmt2(maxEko)}`;
+
+      elPen.textContent = fmt2(avgPen);
+      elPenSub.textContent = weakestKey === 'pendidikan'
+        ? `Sektor terendah (${fmt2(minPen)} - ${fmt2(maxPen)})`
+        : `Rentang ${fmt2(minPen)} - ${fmt2(maxPen)}`;
+
+      const k1Count = filtered.filter(d => d.cluster === 1).length;
+      if (state.selectedCluster === 'all' && !state.searchQuery) {
+        elK1Title.textContent = 'Wilayah Prioritas (K1)';
+        elK1Val.textContent = String(k1Count);
+        elK1Unit.textContent = 'Wilayah';
+        elK1Sub.textContent = `${fmtPct((k1Count / DATA.length) * 100)} dari total • Gap ${fmt3(gap)}`;
+      } else {
+        elK1Title.textContent = 'Wilayah Ditampilkan';
+        elK1Val.textContent = String(filtered.length);
+        elK1Unit.textContent = 'Wilayah';
+        elK1Sub.textContent = filtered.length > 1
+          ? `Prioritas (K1): ${k1Count} • Gap ${fmt3(gap)}`
+          : `${filtered[0].labelKlaster}`;
+      }
+    }
+
+    // =========================================================================
+    // 4. RENDER CHARTS (CHART.JS + CROSS-FILTERING)
+    // =========================================================================
+    function renderCharts() {
+      const distSubtitle = document.getElementById('chart-dist-subtitle');
+      const profSubtitle = document.getElementById('chart-profile-subtitle');
+
+      if (DATA.length === 0) {
+        if (charts.clusterDist) {
+          charts.clusterDist.destroy();
+          charts.clusterDist = null;
+        }
+        if (charts.clusterProfile) {
+          charts.clusterProfile.destroy();
+          charts.clusterProfile = null;
+        }
+        if (distSubtitle) distSubtitle.textContent = 'Data klaster belum tersedia.';
+        if (profSubtitle) profSubtitle.textContent = 'Data komponen belum tersedia.';
+        return;
+      }
+
+      const clusterMeta = getClusterConfigs();
+      const k1Count = DATA.filter(d => d.cluster === 1).length;
+      const k1Pct = (k1Count / DATA.length) * 100;
+      if (distSubtitle) {
+        distSubtitle.innerHTML = `<strong class="text-[#C2410C]">${k1Count} dari ${DATA.length} wilayah (${fmtPct(k1Pct)})</strong> masuk Klaster 1 (Prioritas). Klik batang untuk filter.`;
+      }
+
+      const sectorRanking = SECTOR_META
+        .map(s => ({ ...s, avg: PROV_AVG[s.key] }))
+        .sort((a, b) => a.avg - b.avg);
+      const weakestSector = sectorRanking[0];
+      const strongestSector = sectorRanking[sectorRanking.length - 1];
+      if (profSubtitle) {
+        profSubtitle.innerHTML = `<strong class="text-[#C2410C]">${weakestSector.label} (${fmt2(weakestSector.avg)})</strong> merupakan komponen terendah secara rata-rata, sementara <strong class="text-[#1E3A8A]">${strongestSector.label} (${fmt2(strongestSector.avg)})</strong> paling tinggi.`;
+      }
+
+      if (typeof Chart === 'undefined') return;
+      if (typeof ChartDataLabels !== 'undefined' && !Chart.registry.plugins.get('datalabels')) {
+        Chart.register(ChartDataLabels);
+      }
+
+      const counts = clusterMeta.map(m => m.count);
+      const maxCount = Math.max(...counts, 1);
+      const bgColors = clusterMeta.map(m =>
+        (state.selectedCluster === 'all' || state.selectedCluster === m.id) ? m.color : m.dim
+      );
+
+      // --- Chart 1: Distribusi Wilayah per Klaster (Horizontal Bar) ---
+      const ctxDist = document.getElementById('clusterDistChart').getContext('2d');
+      if (charts.clusterDist) charts.clusterDist.destroy();
+
+      charts.clusterDist = new Chart(ctxDist, {
+        type: 'bar',
+        data: {
+          labels: clusterMeta.map(m => m.label),
+          datasets: [{
+            label: 'Jumlah Wilayah',
+            data: counts,
+            backgroundColor: bgColors,
+            borderRadius: 8,
+            borderSkipped: false,
+            barThickness: 32
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: {
+            padding: { right: 160, left: 4, top: 8, bottom: 8 }
+          },
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const clickedClusterId = clusterMeta[elements[0].index].id;
+            state.selectedCluster = (state.selectedCluster === clickedClusterId) ? 'all' : clickedClusterId;
+            renderAll();
+            showToast(state.selectedCluster === 'all'
+              ? `Filter klaster dibersihkan (Semua ${DATA.length} wilayah).`
+              : `Filter aktif: ${clusterMeta[elements[0].index].label}`);
+          },
+          onHover: (event, elements) => {
+            if (event.native && event.native.target) {
+              event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0F172A',
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => {
+                  const val = ctx.raw;
+                  const pct = fmtPct((val / DATA.length) * 100);
+                  return ` ${val} Kabupaten/Kota (${pct})`;
+                }
+              }
+            },
+            datalabels: {
+              anchor: 'end',
+              align: 'right',
+              offset: 8,
+              color: (ctx) => {
+                const cid = clusterMeta[ctx.dataIndex].id;
+                if (state.selectedCluster !== 'all' && state.selectedCluster !== cid) return '#64748B';
+                return clusterMeta[ctx.dataIndex].textColor;
+              },
+              font: { family: 'Inter, sans-serif', weight: '700', size: 12 },
+              formatter: (val) => `${val} Wilayah (${fmtPct((val / DATA.length) * 100)})`
+            }
+          },
+          scales: {
+            x: {
+              display: false,
+              beginAtZero: true,
+              suggestedMax: maxCount + Math.max(2, Math.ceil(maxCount * 0.2))
+            },
+            y: {
+              grid: { display: false },
+              border: { display: false },
+              ticks: {
+                color: '#334155',
+                font: { family: 'Inter, sans-serif', weight: '600', size: 12 }
+              }
+            }
+          }
+        }
+      });
+
+      // --- Chart 2: Perbandingan Indeks Komponen per Klaster (Grouped Bar) ---
+      const avgMetric = (cid, key) => {
+        const subset = DATA.filter(d => d.cluster === cid);
+        return subset.length ? subset.reduce((s, d) => s + d[key], 0) / subset.length : 0;
+      };
+
+      const colorWithDim = (hex, rgbaDim) => clusterMeta.map(m =>
+        (state.selectedCluster === 'all' || state.selectedCluster === m.id) ? hex : rgbaDim
+      );
+
+      const ctxProf = document.getElementById('clusterProfileChart').getContext('2d');
+      if (charts.clusterProfile) charts.clusterProfile.destroy();
+
+      charts.clusterProfile = new Chart(ctxProf, {
+        type: 'bar',
+        data: {
+          labels: clusterMeta.map(m => m.label),
+          datasets: [
+            {
+              label: weakestSector.key === 'kesehatan' ? 'Kesehatan (Terlemah)' : 'Kesehatan',
+              data: clusterMeta.map(m => Number(avgMetric(m.id, 'kesehatan').toFixed(3))),
+              backgroundColor: colorWithDim('#1E3A8A', 'rgba(30, 58, 138, 0.2)'),
+              borderRadius: 6,
+              barPercentage: 0.82,
+              categoryPercentage: 0.68
+            },
+            {
+              label: weakestSector.key === 'ekonomi' ? 'Ekonomi (Terlemah)' : 'Ekonomi',
+              data: clusterMeta.map(m => Number(avgMetric(m.id, 'ekonomi').toFixed(3))),
+              backgroundColor: colorWithDim('#64748B', 'rgba(100, 116, 139, 0.25)'),
+              borderRadius: 6,
+              barPercentage: 0.82,
+              categoryPercentage: 0.68
+            },
+            {
+              label: weakestSector.key === 'pendidikan' ? 'Pendidikan (Terlemah)' : 'Pendidikan',
+              data: clusterMeta.map(m => Number(avgMetric(m.id, 'pendidikan').toFixed(3))),
+              backgroundColor: colorWithDim('#C2410C', 'rgba(194, 65, 12, 0.2)'),
+              borderRadius: 6,
+              barPercentage: 0.82,
+              categoryPercentage: 0.68
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: {
+            padding: { top: 8, right: 8 }
+          },
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const clickedClusterId = clusterMeta[elements[0].index].id;
+            state.selectedCluster = (state.selectedCluster === clickedClusterId) ? 'all' : clickedClusterId;
+            renderAll();
+          },
+          onHover: (event, elements) => {
+            if (event.native && event.native.target) {
+              event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+            }
+          },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'start',
+              labels: {
+                usePointStyle: true,
+                pointStyle: 'rectRounded',
+                boxWidth: 10,
+                boxHeight: 10,
+                padding: 16,
+                color: '#334155',
+                font: { family: 'Inter, sans-serif', size: 12, weight: '600' }
+              }
+            },
+            tooltip: {
+              backgroundColor: '#0F172A',
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => ` ${ctx.dataset.label}: ${fmt2(ctx.raw)}`
+              }
+            },
+            datalabels: {
+              anchor: 'end',
+              align: 'top',
+              offset: 2,
+              color: (ctx) => {
+                const cid = clusterMeta[ctx.dataIndex].id;
+                if (state.selectedCluster !== 'all' && state.selectedCluster !== cid) return '#64748B';
+                const weakestIdx = ['kesehatan', 'ekonomi', 'pendidikan'].indexOf(weakestSector.key);
+                return ctx.datasetIndex === weakestIdx ? '#C2410C' : '#334155';
+              },
+              font: { family: 'Inter, sans-serif', weight: '700', size: 11 },
+              formatter: (val) => fmt2(val)
+            }
+          },
+          scales: {
+            y: {
+              min: 0,
+              max: 1.0,
+              ticks: {
+                stepSize: 0.2,
+                color: '#64748B',
+                font: { family: 'Inter, sans-serif', size: 11 },
+                callback: (val) => fmt2(val)
+              },
+              grid: { color: '#F1F5F9' },
+              border: { display: false }
+            },
+            x: {
+              grid: { display: false },
+              border: { color: '#E2E8F0' },
+              ticks: {
+                color: '#0F172A',
+                font: { family: 'Inter, sans-serif', weight: '600', size: 12 }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 5. RENDER 5 TERENDAH (PRIORITAS) & 5 TERTINGGI (BENCHMARK)
+    // =========================================================================
+    function renderRankingList(containerId, items, theme) {
+      const container = document.getElementById(containerId);
+      if (items.length === 0) {
+        const emptyMsg = DATA.length === 0
+          ? 'Menunggu data dari file Excel...'
+          : 'Tidak ada wilayah yang sesuai dengan filter saat ini.';
+        container.innerHTML = `<div class="py-10 text-center text-xs text-[#475569] bg-[#F8FAFC] rounded-lg border border-dashed border-[#CBD5E1]">${emptyMsg}</div>`;
+        return;
+      }
+
+      const barColor = theme === 'priority' ? 'bg-[#C2410C]' : 'bg-[#1E3A8A]';
+      const valColor = theme === 'priority' ? 'text-[#C2410C]' : 'text-[#1E3A8A]';
+
+      container.innerHTML = items.map(d => {
+        // Skala bar 0 - 1 agar perbandingan proporsional dan jujur (zero-baseline)
+        const widthPct = Math.max(8, Math.min(100, (d.ipm / 1.0) * 100));
+        return `
+          <button type="button" data-wilayah="${escapeHtml(d.wilayah)}" class="w-full min-h-[44px] text-left group p-2.5 rounded-lg border border-transparent hover:bg-slate-50 hover:border-[#CBD5E1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A8A] transition cursor-pointer">
+            <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="inline-flex items-center justify-center w-7 h-5 rounded bg-slate-100 text-[11px] font-bold text-[#475569] tabular-nums shrink-0">#${d.rank}</span>
+                <span class="font-semibold text-[#0F172A] truncate group-hover:underline">${escapeHtml(d.wilayah)}</span>
+                <span class="hidden sm:inline-block text-[11px] text-[#475569] shrink-0">(Pend. ${fmt2(d.pendidikan)})</span>
+              </div>
+              <span class="font-display font-extrabold ${valColor} tabular-nums shrink-0">${fmt3(d.ipm)}</span>
+            </div>
+            <div class="w-full h-2 rounded bg-slate-100 overflow-hidden">
+              <div class="h-full rounded ${barColor} transition-all duration-300" style="width: ${widthPct.toFixed(1)}%"></div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderTopBottom(filtered) {
+      const bottomItems = [...filtered].sort((a, b) => a.ipm - b.ipm).slice(0, 5);
+      const topItems = [...filtered].sort((a, b) => b.ipm - a.ipm).slice(0, 5);
+
+      document.getElementById('bottom-chart-title').textContent =
+        bottomItems.length < 5 && bottomItems.length > 0
+          ? `${bottomItems.length} Wilayah Terendah (Prioritas Intervensi)`
+          : '5 Wilayah Terendah (Prioritas Intervensi)';
+
+      document.getElementById('top-chart-title').textContent =
+        topItems.length < 5 && topItems.length > 0
+          ? `${topItems.length} Wilayah Tertinggi (Benchmark Provinsi)`
+          : '5 Wilayah Tertinggi (Benchmark Provinsi)';
+
+      renderRankingList('bottom-10-list', bottomItems, 'priority');
+      renderRankingList('top-10-list', topItems, 'benchmark');
+    }
+
+    // =========================================================================
+    // 5B. RENDER RINGKASAN TEMUAN DINAMIS
+    // =========================================================================
+    function renderStorytelling() {
+      const elAwal = document.getElementById('story-awal');
+      const elTengah = document.getElementById('story-tengah');
+      const elAkhir = document.getElementById('story-akhir');
+      if (!elAwal || !elTengah || !elAkhir) return;
+
+      if (DATA.length === 0) {
+        elAwal.textContent = 'Data belum dimuat.';
+        elTengah.textContent = 'Data belum dimuat.';
+        elAkhir.textContent = 'Data belum dimuat.';
+        return;
+      }
+
+      const byIpmDesc = [...DATA].sort((a, b) => b.ipm - a.ipm);
+      const topRegion = byIpmDesc[0];
+      const bottomRegion = byIpmDesc[byIpmDesc.length - 1];
+      const ipmGap = topRegion.ipm - bottomRegion.ipm;
+
+      const k1Regions = DATA.filter(d => d.cluster === 1);
+      const k2Regions = DATA.filter(d => d.cluster === 2);
+      const k1KabCount = k1Regions.filter(d => /^Kab\./i.test(d.wilayah)).length;
+      const k1StatusText = k1Regions.length === 0
+        ? 'tidak terdapat wilayah pada Klaster 1'
+        : (k1KabCount === k1Regions.length
+          ? `seluruh ${k1Regions.length} wilayah Klaster 1 berstatus Kabupaten`
+          : `${k1KabCount} dari ${k1Regions.length} wilayah Klaster 1 berstatus Kabupaten`);
+
+      elAwal.innerHTML = `Skor IPM tertinggi (<strong class="text-[#1E3A8A]">${escapeHtml(topRegion.wilayah)}: ${fmt3(topRegion.ipm)}</strong>) dan terendah (<strong class="text-[#C2410C]">${escapeHtml(bottomRegion.wilayah)}: ${fmt3(bottomRegion.ipm)}</strong>) berselisih ${fmt3(ipmGap)} poin, dan ${k1StatusText}.`;
+
+      const weakestComp = SECTOR_META
+        .map(s => ({ ...s, avg: PROV_AVG[s.key] }))
+        .sort((a, b) => a.avg - b.avg)[0];
+      const byWeakestAsc = [...DATA].sort((a, b) => a[weakestComp.key] - b[weakestComp.key]);
+      const low1 = byWeakestAsc[0];
+      const low2 = byWeakestAsc[1];
+
+      if (k1Regions.length > 0 && k2Regions.length > 0) {
+        const avgK1 = k1Regions.reduce((s, d) => s + d[weakestComp.key], 0) / k1Regions.length;
+        const avgK2 = k2Regions.reduce((s, d) => s + d[weakestComp.key], 0) / k2Regions.length;
+        const diff = Math.abs(avgK2 - avgK1);
+        const lowestPairText = low2
+          ? `${escapeHtml(low1.wilayah)} (${fmt2(low1[weakestComp.key])}) dan ${escapeHtml(low2.wilayah)} (${fmt2(low2[weakestComp.key])})`
+          : `${escapeHtml(low1.wilayah)} (${fmt2(low1[weakestComp.key])})`;
+        elTengah.innerHTML = `Sektor <strong class="text-[#C2410C]">${weakestComp.label}</strong> menjadi komponen terendah: rata-rata Klaster 1 hanya ${fmt2(avgK1)} dibanding ${fmt2(avgK2)} pada Klaster 2 (selisih ${fmt2(diff)} poin), dengan nilai terendah di ${lowestPairText}.`;
+      } else {
+        elTengah.innerHTML = `Sektor <strong class="text-[#C2410C]">${weakestComp.label}</strong> memiliki rata-rata terendah (${fmt2(weakestComp.avg)}), dengan nilai minimum tercatat di ${escapeHtml(low1.wilayah)} (${fmt2(low1[weakestComp.key])}).`;
+      }
+
+      const prioritySource = k1Regions.length > 0 ? k1Regions : byIpmDesc.slice().reverse();
+      const sortedPriority = [...prioritySource].sort((a, b) => a.ipm - b.ipm);
+      const top5Priority = sortedPriority.slice(0, 5).map(d => escapeHtml(d.wilayah)).join(', ');
+      const remainingPriority = sortedPriority.length - 5;
+      const priorityCountLabel = k1Regions.length > 0
+        ? `${k1Regions.length} wilayah Klaster 1`
+        : `${sortedPriority.length} wilayah prioritas`;
+
+      elAkhir.innerHTML = `Pemerintah Provinsi Jawa Timur dan Bappeda dapat memprioritaskan perbaikan sektor ${weakestComp.label.toLowerCase()} pada ${priorityCountLabel}, dimulai dari daerah berskor terendah (${top5Priority}${remainingPriority > 0 ? `, dan ${remainingPriority} wilayah lainnya` : ''}).`;
+    }
+
+    // =========================================================================
+    // 6. RENDER TABEL HEATMAP & SORTING
+    // =========================================================================
+    function renderTable(filtered) {
+      const sorted = [...filtered].sort((a, b) => {
+        let valA = a[state.sortBy];
+        let valB = b[state.sortBy];
+        if (typeof valA === 'string') {
+          return state.sortDir === 'asc'
+            ? valA.localeCompare(valB, 'id')
+            : valB.localeCompare(valA, 'id');
+        }
+        return state.sortDir === 'asc' ? valA - valB : valB - valA;
+      });
+
+      const displayed = state.showAllRows ? sorted : sorted.slice(0, 10);
+
+      document.getElementById('table-count').textContent = String(filtered.length);
+
+      // Update status tombol 10 Baris / Semua
+      const btn10 = document.getElementById('btn-show-10');
+      const btnAll = document.getElementById('btn-show-all');
+      if (state.showAllRows) {
+        btnAll.className = 'min-h-[44px] px-3.5 py-2 rounded-md transition cursor-pointer bg-[#1E3A8A] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A8A]';
+        btn10.className = 'min-h-[44px] px-3.5 py-2 rounded-md transition cursor-pointer text-[#475569] hover:text-[#0F172A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A8A]';
+      } else {
+        btn10.className = 'min-h-[44px] px-3.5 py-2 rounded-md transition cursor-pointer bg-[#1E3A8A] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A8A]';
+        btnAll.className = 'min-h-[44px] px-3.5 py-2 rounded-md transition cursor-pointer text-[#475569] hover:text-[#0F172A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A8A]';
+      }
+
+      // Update ikon sort & aria-sort di header tabel
+      document.querySelectorAll('button[data-sort]').forEach(btn => {
+        const icon = btn.querySelector('.sort-icon');
+        const th = btn.closest('th');
+        if (!icon) return;
+        if (btn.dataset.sort === state.sortBy) {
+          icon.textContent = state.sortDir === 'asc' ? '↑' : '↓';
+          icon.classList.remove('opacity-75');
+          if (th) th.setAttribute('aria-sort', state.sortDir === 'asc' ? 'ascending' : 'descending');
+        } else {
+          icon.textContent = '↕';
+          icon.classList.add('opacity-75');
+          if (th) th.setAttribute('aria-sort', 'none');
+        }
+      });
+
+      const tbody = document.getElementById('table-body');
+      if (displayed.length === 0) {
+        const emptyRowMsg = DATA.length === 0
+          ? 'Data Excel belum dimuat.'
+          : 'Tidak ada data kabupaten/kota yang cocok dengan filter.';
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-sm text-[#475569]">${emptyRowMsg}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = displayed.map(d => `
+        <tr data-wilayah="${escapeHtml(d.wilayah)}" tabindex="0" role="button" aria-label="Lihat profil ${escapeHtml(d.wilayah)}" class="hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1E3A8A] transition cursor-pointer">
+          <td class="py-3 px-4 text-center font-bold text-[#475569] tabular-nums">#${d.rank}</td>
+          <td class="py-3 px-4 font-semibold text-[#0F172A]">${escapeHtml(d.wilayah)}</td>
+          <td class="py-3 px-4 whitespace-nowrap">${getClusterBadgeHTML(d.cluster, d.labelKlaster)}</td>
+          <td class="py-3 px-4 text-right tabular-nums" style="${getHeatmapStyle(d.ipm, 'ipm')}">${fmt3(d.ipm)}</td>
+          <td class="py-3 px-4 text-right tabular-nums" style="${getHeatmapStyle(d.kesehatan, 'kesehatan')}">${fmt2(d.kesehatan)}</td>
+          <td class="py-3 px-4 text-right tabular-nums" style="${getHeatmapStyle(d.ekonomi, 'ekonomi')}">${fmt2(d.ekonomi)}</td>
+          <td class="py-3 px-4 text-right tabular-nums" style="${getHeatmapStyle(d.pendidikan, 'pendidikan')}">${fmt2(d.pendidikan)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 7. MODAL PROFIL WILAYAH (PERBANDINGAN VS RATA-RATA JATIM)
+    // =========================================================================
+    function openRegionModal(wilayahName) {
+      const d = DATA.find(item => item.wilayah === wilayahName);
+      if (!d) return;
+
+      lastFocusedElement = document.activeElement;
+
+      const modal = document.getElementById('region-modal');
+      const header = document.getElementById('modal-header');
+      const badge = document.getElementById('modal-cluster-badge');
+
+      header.className = 'bg-[#1E3A8A] px-6 py-4 flex items-start justify-between gap-4';
+      badge.className = `text-xs font-semibold px-2.5 py-0.5 rounded-md bg-white ${d.cluster === 1 ? 'text-[#C2410C]' : (d.cluster === 2 ? 'text-[#1E3A8A]' : 'text-[#475569]')}`;
+      badge.textContent = d.labelKlaster;
+
+      document.getElementById('modal-rank').textContent = `Peringkat #${d.rank} dari ${DATA.length}`;
+      document.getElementById('modal-title').textContent = d.wilayah;
+
+      const metrics = [
+        { label: 'Skor IPM Gabungan', val: d.ipm, avg: PROV_AVG.ipm, fmt: fmt3, bar: d.cluster === 1 ? '#C2410C' : '#1E3A8A' },
+        { label: 'Indeks Kesehatan', val: d.kesehatan, avg: PROV_AVG.kesehatan, fmt: fmt2, bar: '#1E3A8A' },
+        { label: 'Indeks Ekonomi', val: d.ekonomi, avg: PROV_AVG.ekonomi, fmt: fmt2, bar: '#64748B' },
+        { label: 'Indeks Pendidikan', val: d.pendidikan, avg: PROV_AVG.pendidikan, fmt: fmt2, bar: '#C2410C' }
+      ];
+
+      const recText = d.cluster === 1
+        ? `Wilayah ini masuk kelompok Klaster 1 - Prioritas dengan Skor IPM ${fmt3(d.ipm)} (di bawah rata-rata Jawa Timur ${fmt3(PROV_AVG.ipm)}). Perbaikan perlu difokuskan pada komponen Pendidikan (${fmt2(d.pendidikan)}) dan Ekonomi (${fmt2(d.ekonomi)}) untuk mengejar capaian provinsi.`
+        : d.cluster === 2
+          ? `Wilayah ini berada di Klaster 2 - Tinggi dengan Skor IPM ${fmt3(d.ipm)} (melampaui rata-rata Jawa Timur ${fmt3(PROV_AVG.ipm)}). Capaian Pendidikan (${fmt2(d.pendidikan)}), Kesehatan (${fmt2(d.kesehatan)}), dan Ekonomi (${fmt2(d.ekonomi)}) dapat menjadi pembanding bagi daerah sekitar.`
+          : `Wilayah ini berada di Klaster 3 - Menengah dengan Skor IPM ${fmt3(d.ipm)} (mendekati rata-rata Jawa Timur ${fmt3(PROV_AVG.ipm)}). Peningkatan Indeks Pendidikan (${fmt2(d.pendidikan)}) dan Ekonomi (${fmt2(d.ekonomi)}) menjadi kunci untuk naik ke Klaster 2.`;
+
+      document.getElementById('modal-body').innerHTML = `
+        <div class="space-y-3.5">
+          ${metrics.map(m => {
+            const diff = m.val - m.avg;
+            const sign = diff >= 0 ? '+' : '';
+            const diffClass = diff >= 0
+              ? 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]'
+              : 'bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]';
+            return `
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2 text-xs flex-wrap">
+                  <span class="font-semibold text-[#334155]">${m.label}</span>
+                  <div class="flex items-center gap-2 tabular-nums">
+                    <span class="font-bold text-[#0F172A] text-sm">${m.fmt(m.val)}</span>
+                    <span class="px-2 py-0.5 rounded-md text-[11px] font-bold border ${diffClass}">
+                      ${sign}${m.fmt(diff)} vs Jatim (${m.fmt(m.avg)})
+                    </span>
+                  </div>
+                </div>
+                <div class="relative w-full h-2.5 bg-slate-100 rounded overflow-hidden">
+                  <div class="h-full rounded" style="width: ${(m.val * 100).toFixed(1)}%; background-color: ${m.bar};"></div>
+                  <div class="absolute top-0 bottom-0 w-0.5 bg-[#0F172A]" style="left: ${(m.avg * 100).toFixed(1)}%;" title="Rata-rata Jatim: ${m.fmt(m.avg)}"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#475569] leading-relaxed">
+          <strong class="text-[#0F172A]">Catatan Kebijakan:</strong> ${recText}
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('modal-close').focus();
+    }
+
+    function closeRegionModal() {
+      const modal = document.getElementById('region-modal');
+      if (modal.classList.contains('hidden')) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+        lastFocusedElement.focus();
+      }
+    }
+
+    // =========================================================================
+    // 8. EXPORT CSV & RENDER UTAMA
+    // =========================================================================
+    function exportCSV() {
+      try {
+        const rows = getFilteredData().sort((a, b) => b.ipm - a.ipm);
+        if (rows.length === 0) {
+          showToast('Tidak ada data untuk diekspor.');
+          return;
+        }
+        const headers = ['Peringkat', 'Kabupaten/Kota', 'Klaster', 'Skor IPM Gabungan', 'Kesehatan', 'Ekonomi', 'Pendidikan'];
+        const csvLines = [
+          headers.join(','),
+          ...rows.map(d => [
+            d.rank,
+            `"${d.wilayah}"`,
+            `"${d.labelKlaster}"`,
+            d.ipm.toFixed(3),
+            d.kesehatan.toFixed(2),
+            d.ekonomi.toFixed(2),
+            d.pendidikan.toFixed(2)
+          ].join(','))
+        ];
+        const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `IPM_Jawa_Timur_2024_${state.selectedCluster === 'all' ? 'Semua' : 'Klaster_' + state.selectedCluster}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`Berhasil mengunduh CSV (${rows.length} wilayah).`);
+      } catch (err) {
+        showToast('Gagal mengekspor CSV.');
+      }
+    }
+
+    function renderAll() {
+      const filtered = getFilteredData();
+      renderControls();
+      renderActionTitle(filtered);
+      renderKPIs(filtered);
+      renderCharts();
+      renderTopBottom(filtered);
+      renderStorytelling();
+      renderTable(filtered);
+    }
+
+    // =========================================================================
+    // 9. INISIALISASI EVENT LISTENERS & IMPORT OTOMATIS BY PATH
+    // =========================================================================
+    function init() {
+      try {
+        const fileInput = document.getElementById('excel-file-input');
+        const triggerFilePicker = () => fileInput && fileInput.click();
+
+        document.getElementById('banner-choose-excel').addEventListener('click', triggerFilePicker);
+        document.getElementById('banner-reload-excel').addEventListener('click', loadExcelFromPath);
+
+        fileInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (file) {
+            loadExcelFromFile(file);
+          }
+          e.target.value = '';
+        });
+
+        // Pil Filter Klaster (event delegation)
+        document.getElementById('cluster-pills').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-cluster]');
+          if (!btn) return;
+          const val = btn.dataset.cluster;
+          state.selectedCluster = val === 'all' ? 'all' : Number(val);
+          renderAll();
+        });
+
+        // Pencarian Wilayah
+        const searchInput = document.getElementById('search-input');
+        searchInput.addEventListener('input', (e) => {
+          state.searchQuery = e.target.value.trim();
+          renderAll();
+        });
+
+        document.getElementById('clear-search').addEventListener('click', () => {
+          searchInput.value = '';
+          state.searchQuery = '';
+          renderAll();
+          searchInput.focus();
+        });
+
+        // Tombol Reset
+        document.getElementById('btn-reset').addEventListener('click', () => {
+          state.selectedCluster = 'all';
+          state.searchQuery = '';
+          searchInput.value = '';
+          state.sortBy = 'ipm';
+          state.sortDir = 'desc';
+          renderAll();
+          showToast('Seluruh filter dikembalikan ke tampilan awal.');
+        });
+
+        // Tombol Export CSV
+        document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+
+        // Toggle 10 Baris / Semua
+        document.getElementById('btn-show-10').addEventListener('click', () => {
+          state.showAllRows = false;
+          renderTable(getFilteredData());
+        });
+        document.getElementById('btn-show-all').addEventListener('click', () => {
+          state.showAllRows = true;
+          renderTable(getFilteredData());
+        });
+
+        // Sorting Header Tabel
+        document.querySelectorAll('button[data-sort]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.sort;
+            if (state.sortBy === key) {
+              state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+              state.sortBy = key;
+              state.sortDir = key === 'wilayah' ? 'asc' : 'desc';
+            }
+            renderTable(getFilteredData());
+          });
+        });
+
+        // Klik atau Enter/Space pada daftar & tabel -> buka Modal Detail
+        const handleRegionClick = (e) => {
+          const target = e.target.closest('[data-wilayah]');
+          if (!target) return;
+          openRegionModal(target.dataset.wilayah);
+        };
+        document.getElementById('bottom-10-list').addEventListener('click', handleRegionClick);
+        document.getElementById('top-10-list').addEventListener('click', handleRegionClick);
+        document.getElementById('table-body').addEventListener('click', handleRegionClick);
+        document.getElementById('table-body').addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          const row = e.target.closest('tr[data-wilayah]');
+          if (!row) return;
+          e.preventDefault();
+          openRegionModal(row.dataset.wilayah);
+        });
+
+        // Tutup Modal
+        document.getElementById('modal-close').addEventListener('click', closeRegionModal);
+        document.getElementById('modal-close-btn').addEventListener('click', closeRegionModal);
+        document.getElementById('region-modal').addEventListener('click', (e) => {
+          if (e.target.id === 'region-modal') closeRegionModal();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') closeRegionModal();
+        });
+
+        // Render awal kosong & langsung muat Excel by path
+        renderAll();
+        loadExcelFromPath();
+      } catch (err) {
+        console.error('Gagal menginisialisasi dashboard:', err);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

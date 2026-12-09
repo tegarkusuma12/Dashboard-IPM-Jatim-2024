@@ -1,0 +1,18 @@
+# Lock file / file sementara Microsoft Excel saat sedang dibuka
+~$*
+*.tmp
+*.bak
+
+# File sistem operasi
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Pengaturan editor / IDE
+.vscode/
+.idea/
+
+# Environment & log lokal
+.env
+.env.*
+*.log
